@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Catch & Match — HTML+CSS Game</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#0f1724; --muted:#9aa3b2; --accent:#7ee787;
+      --size:720px;
+      --player-size:64px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#031026 0%, #081022 60%);color:var(--muted)}
+
+    .game-wrap{width:clamp(320px,90vw, var(--size));background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+
+    header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    header h1{font-size:18px;margin:0;color:#e7eefc}
+    .meta{margin-left:auto;text-align:right}
+    .meta .score{font-weight:700;color:var(--accent);font-size:16px}
+    .meta .lives{font-size:12px;color:var(--muted)}
+
+    .board{position:relative;background:linear-gradient(180deg,#061226,#04101a);height:420px;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.03)}
+
+    /* player */
+    .player{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;width:var(--player-size);height:var(--player-size);border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#061322;box-shadow:0 6px 18px rgba(0,0,0,0.5);transition:left .08s linear}
+    .player .label{font-size:12px}
+
+    /* color selector */
+    .palette{display:flex;gap:8px;position:absolute;left:50%;transform:translateX(-50%);bottom:6px}
+    .swatch{width:28px;height:28px;border-radius:8px;cursor:pointer;outline:2px solid rgba(255,255,255,0.04)}
+    .swatch.selected{box-shadow:0 6px 16px rgba(0,0,0,0.5);transform:translateY(-2px)}
+
+    /* falling items */
+    .orb{position:absolute;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:#071020;font-weight:700;text-shadow:0 1px 0 rgba(255,255,255,0.12)}
+    .orb.small{width:26px;height:26px;font-size:12px}
+
+    /* UI hints */
+    .controls{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:12px}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .btn:active{transform:translateY(1px)}
+
+    /* overlay */
+    .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg, rgba(2,6,23,0.6), rgba(2,6,23,0.65));backdrop-filter:blur(2px);color:#fff}
+    .overlay .panel{padding:18px 22px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));text-align:center}
+    .hint{color:var(--muted);font-size:13px;margin-top:8px}
+
+    /* responsive */
+    @media (max-width:420px){ .player{width:52px;height:52px} .orb{width:30px;height:30px} }
+
+    /* colors */
+    .c-red{background:#ff6b6b;color:#fff}
+    .c-green{background:#63e6be;color:#04210f}
+    .c-yellow{background:#ffd166;color:#352a05}
+    .c-blue{background:#6bc1ff;color:#04233b}
+    .c-purple{background:#c08cff;color:#2a0b3a}
+
+    /* small animation when catch */
+    .pop{animation:pop .45s ease forwards}
+    @keyframes pop{0%{transform:scale(1);opacity:1}60%{transform:scale(1.36);opacity:1}100%{transform:scale(0);opacity:0}}
+
+  </style>
+</head>
+<body>
+  <div class="game-wrap">
+    <header>
+      <h1>Catch & Match</h1>
+      <div class="meta">
+        <div class="score">Score: <span id="score">0</span></div>
+        <div class="lives">Lives: <span id="lives">3</span></div>
+      </div>
+    </header>
+
+    <main>
+      <div class="board" id="board" tabindex="0">
+        <!-- player -->
+        <div class="player c-blue" id="player" style="left:50%">
+          <div class="label">BLUE</div>
+        </div>
+
+        <!-- palette -->
+        <div class="palette" id="palette" style="--y:0">
+          <div class="swatch c-red" data-color="red" title="Red"></div>
+          <div class="swatch c-green" data-color="green" title="Green"></div>
+          <div class="swatch c-yellow" data-color="yellow" title="Yellow"></div>
+          <div class="swatch c-blue selected" data-color="blue" title="Blue"></div>
+          <div class="swatch c-purple" data-color="purple" title="Purple"></div>
+        </div>
+
+        <!-- overlay start -->
+        <div class="overlay" id="overlay">
+          <div class="panel">
+            <h2 style="margin:0 0 6px">Catch & Match</h2>
+            <div class="hint">Use <strong>Left / Right</strong> arrow keys to move. Click a color to change your catcher. Catch same color to score — wrong catches lose a life.</div>
+            <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
+              <button class="btn" id="startBtn">Start Game</button>
+              <button class="btn" id="howBtn">How to Play</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="pauseBtn">Pause</button>
+        <button class="btn" id="resetBtn">Reset</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* Minimal JS glue — game logic is tiny; presentation done with HTML+CSS.
+       Game idea: colored orbs fall from top. Player (a colored catcher) moves left/right with arrow keys.
+       Click a swatch to change catcher color. Matching color catch yields points; mismatch costs a life.
+    */
+
+    const board = document.getElementById('board');
+    const player = document.getElementById('player');
+    const palette = document.getElementById('palette');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const swatches = [...document.querySelectorAll('.swatch')];
+    const colors = ['red','green','yellow','blue','purple'];
+    const colorClass = {red:'c-red',green:'c-green',yellow:'c-yellow',blue:'c-blue',purple:'c-purple'};
+
+    let boardRect, boardW, boardH;
+    let playerX = 50; // percent
+    let playerColor = 'blue';
+    let speed = 1; // spawn speed multiplier
+    let gameInterval, spawnInterval;
+    let running = false;
+    let score = 0, lives = 3;
+
+    function resizeBoard(){
+      boardRect = board.getBoundingClientRect();
+      boardW = boardRect.width; boardH = boardRect.height;
+    }
+    window.addEventListener('resize', resizeBoard);
+    resizeBoard();
+
+    function setPlayerColor(c){
+      player.className = 'player ' + colorClass[c];
+      player.querySelector('.label').textContent = c.toUpperCase();
+      playerColor = c;
+      swatches.forEach(s=> s.classList.toggle('selected', s.dataset.color===c));
+    }
+
+    palette.addEventListener('click', e=>{
+      const s = e.target.closest('.swatch');
+      if(!s) return;
+      setPlayerColor(s.dataset.color);
+    });
+
+    // keyboard control
+    window.addEventListener('keydown', e=>{
+      if(!running) return;
+      if(e.key==='ArrowLeft'){ playerX = Math.max(6, playerX - 6); updatePlayerPos(); }
+      if(e.key==='ArrowRight'){ playerX = Math.min(94, playerX + 6); updatePlayerPos(); }
+    });
+
+    function updatePlayerPos(){
+      player.style.left = playerX + '%';
+    }
+
+    function spawnOrb(){
+      const orb = document.createElement('div');
+      const c = colors[Math.floor(Math.random()*colors.length)];
+      orb.className = 'orb ' + colorClass[c];
+      orb.style.left = (Math.random()*82 + 8) + '%';
+      orb.style.top = '-48px';
+      orb.dataset.color = c;
+      board.appendChild(orb);
+
+      // fall animation using requestAnimationFrame
+      let top = -48;
+      const fallSpeed = 0.6 + Math.random()*0.8 + (speed*0.18);
+      function fall(){
+        if(!running) return;
+        top += fallSpeed;
+        orb.style.top = top + 'px';
+
+        // check collision with player
+        const orbRect = orb.getBoundingClientRect();
+        const playerRect = player.getBoundingClientRect();
+        if(!(orbRect.bottom < playerRect.top || orbRect.top > playerRect.bottom || orbRect.right < playerRect.left || orbRect.left > playerRect.right)){
+          // collision
+          handleCatch(orb);
+          return;
+        }
+
+        if(top > boardH + 60){ orb.remove(); return; }
+        requestAnimationFrame(fall);
+      }
+      requestAnimationFrame(fall);
+    }
+
+    function handleCatch(orb){
+      const c = orb.dataset.color;
+      if(c === playerColor){
+        score += 10;
+        scoreEl.textContent = score;
+        orb.classList.add('pop');
+        setTimeout(()=>orb.remove(), 350);
+        // bump difficulty slightly
+        if(score % 50 === 0) speed += 0.2;
+      } else {
+        lives -= 1;
+        livesEl.textContent = lives;
+        orb.style.transform = 'scale(0.9) translateY(8px)';
+        orb.style.opacity = '0.7';
+        setTimeout(()=>orb.remove(), 220);
+        if(lives <= 0) endGame();
+      }
+    }
+
+    function startGame(){
+      overlay.style.display = 'none';
+      running = true;
+      score = 0; lives = 3; speed = 1;
+      scoreEl.textContent = score; livesEl.textContent = lives;
+      // spawn loop
+      spawnInterval = 900;
+      gameInterval = setInterval(()=>{
+        spawnOrb();
+        // occasionally spawn extra
+        if(Math.random()<0.18) spawnOrb();
+        // tighten spawn
+        spawnInterval = Math.max(360, 900 - Math.floor(score/40)*40 - speed*20);
+      }, 700);
+    }
+
+    function pauseGame(){
+      running = !running;
+      pauseBtn.textContent = running ? 'Pause' : 'Resume';
+      if(!running){ /* pause: nothing else needed, movement callbacks respect running flag */ }
+    }
+
+    function endGame(){
+      running = false;
+      clearInterval(gameInterval);
+      // remove orbs
+      document.querySelectorAll('.orb').forEach(o=>o.remove());
+      overlay.style.display = 'flex';
+      overlay.querySelector('.panel').innerHTML = `<h2>Game Over</h2><div style="margin-top:10px">Final Score: <strong>${score}</strong></div><div class="hint" style="margin-top:10px">Press Reset to play again.</div>`;
+    }
+
+    startBtn.addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', ()=>{ if(overlay.style.display==='flex') return; pauseGame(); });
+    resetBtn.addEventListener('click', ()=>{ location.reload(); });
+    document.getElementById('howBtn').addEventListener('click', ()=>{
+      overlay.querySelector('.panel').innerHTML = `<h2>How to Play</h2><div class="hint">Move left/right with arrow keys. Click a color swatch to change catcher. Catch same color to gain points; catch wrong color and you lose a life. Good luck!</div><div style="margin-top:12px"><button class='btn' id='backBtn'>Back</button></div>`;
+      document.getElementById('backBtn').addEventListener('click', ()=>{
+        overlay.querySelector('.panel').innerHTML = `<h2 style=\"margin:0 0 6px\">Catch & Match</h2><div class=\"hint\">Use <strong>Left / Right</strong> arrow keys to move. Click a color to change your catcher. Catch same color to score — wrong catches lose a life.</div><div style=\"margin-top:12px;display:flex;gap:8px;justify-content:center\"><button class=\"btn\" id=\"startBtn2\">Start Game</button><button class=\"btn\" id=\"howBtn2\">How to Play</button></div>`;
+        document.getElementById('startBtn2').addEventListener('click', startGame);
+      });
+    });
+
+    // init
+    setPlayerColor('blue');
+
+  </script>
+</body>
+</html>
